@@ -23,6 +23,27 @@ export interface StoredTrade {
   trailingActive: boolean;
   entryConfidence: number;
   closeReason: "profit" | "stop" | "sell_signal" | "manual" | "swapped" | null;
+  buyOrderResponse?: unknown;
+  sellOrderResponses?: unknown[];
+}
+
+export interface AccountAssetBalance {
+  free: number;
+  locked: number;
+  total: number;
+}
+
+export interface ReconciliationIssue {
+  symbol: string;
+  pair: string;
+  side: "BUY" | "SELL";
+  createdAt: string;
+  reason: string;
+  orderId?: number;
+  tradeId?: string;
+  orderResponse?: unknown;
+  expectedDeltas?: Record<string, number>;
+  actualDeltas?: Record<string, number>;
 }
 
 export interface StoredSettings {
@@ -94,6 +115,10 @@ class Store {
   paperUsdtBalance = 100;
   liveBalance = 0;
   liveUsdtBalance = 0;
+  liveAssetBalances: Record<string, AccountAssetBalance> = {};
+  liveBalancesSyncedAt: string | null = null;
+  commissionTotalsByAsset: Record<string, number> = {};
+  reconciliationIssues: Record<string, ReconciliationIssue> = {};
 
   strategyStats: StrategyStats[] = [
     {
@@ -247,6 +272,29 @@ class Store {
     return this.trades.filter((t) =>
       t.status === "open" && (!quoteAsset || (t.quoteAsset ?? "USD") === quoteAsset)
     );
+  }
+
+  updateLiveAccountBalances(balances: Record<string, AccountAssetBalance>): void {
+    this.liveAssetBalances = balances;
+    this.liveBalance = balances.USD?.free ?? 0;
+    this.liveUsdtBalance = balances.USDT?.free ?? 0;
+    this.liveBalancesSyncedAt = new Date().toISOString();
+  }
+
+  addCommissionsByAsset(commissions: Record<string, number>): void {
+    for (const [asset, amount] of Object.entries(commissions)) {
+      if (Number.isFinite(amount) && amount >= 0) {
+        this.commissionTotalsByAsset[asset] = (this.commissionTotalsByAsset[asset] ?? 0) + amount;
+      }
+    }
+  }
+
+  requireReconciliation(issue: ReconciliationIssue): void {
+    this.reconciliationIssues[issue.symbol] ??= issue;
+  }
+
+  isReconciliationRequired(symbol: string): boolean {
+    return Boolean(this.reconciliationIssues[symbol]);
   }
 
   getBalance(quoteAsset: QuoteAsset = "USD"): number {

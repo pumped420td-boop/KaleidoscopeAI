@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { store } from "./store.js";
 import { logger } from "./logger.js";
-import type { OHLCCandle } from "./store.js";
+import type { AccountAssetBalance, OHLCCandle } from "./store.js";
 import { getCoinByPair } from "./coins.js";
 
 // ── Binance.US REST API client ───────────────────────────────────────────────
@@ -9,6 +9,158 @@ import { getCoinByPair } from "./coins.js";
 const BASE_URL = "https://api.binance.us";
 const OHLC_TTL_MS = 5 * 60_000;
 const REQUEST_TIMEOUT_MS = 10_000;
+const RECONCILIATION_TOLERANCE = 1e-8;
+
+export interface BinanceOrderFill {
+  price: string;
+  qty: string;
+  commission: string;
+  commissionAsset: string;
+  [key: string]: unknown;
+}
+
+export interface BinanceOrderResponse {
+  symbol?: string;
+  orderId?: number;
+  clientOrderId?: string;
+  transactTime?: number;
+  price?: string;
+  origQty?: string;
+  executedQty?: string;
+  cummulativeQuoteQty?: string;
+  status?: string;
+  timeInForce?: string;
+  type?: string;
+  side?: "BUY" | "SELL";
+  fills?: BinanceOrderFill[];
+  [key: string]: unknown;
+}
+
+export interface OrderAccounting {
+  executedQty: number;
+  quoteQty: number;
+  averagePrice: number;
+  commissionsByAsset: Record<string, number>;
+  netBaseAcquired: number;
+  baseConsumed: number;
+  netQuoteSpent: number;
+  netQuoteReceived: number;
+  expectedBalanceDeltas: Record<string, number>;
+}
+
+export interface BalanceReconciliation {
+  reconciled: boolean;
+  expectedDeltas: Record<string, number>;
+  actualDeltas: Record<string, number>;
+}
+
+function near(left: number, right: number): boolean {
+  return Math.abs(left - right) <= Math.max(
+    RECONCILIATION_TOLERANCE,
+    Math.max(Math.abs(left), Math.abs(right)) * 1e-10,
+  );
+}
+
+function requiredOrderAmount(value: unknown, field: string, allowZero = false): number {
+  const amount = typeof value === "string" || typeof value === "number" ? Number(value) : Number.NaN;
+  if (!Number.isFinite(amount) || amount < 0 || (!allowZero && amount === 0)) {
+    throw new Error(`Missing or invalid ${field} in Binance order response`);
+  }
+  return amount;
+}
+
+export function accountForOrderFills(
+  order: BinanceOrderResponse,
+  side: "BUY" | "SELL",
+  baseAsset: string,
+  quoteAsset: string,
+): OrderAccounting {
+  if (order.side && order.side !== side) {
+    throw new Error(`Binance order side mismatch: expected ${side}, received ${order.side}`);
+  }
+  if (!Array.isArray(order.fills) || order.fills.length === 0) {
+    throw new Error("Binance FULL order response is missing fills");
+  }
+
+  const executedQty = requiredOrderAmount(order.executedQty, "executedQty");
+  const quoteQty = requiredOrderAmount(order.cummulativeQuoteQty, "cummulativeQuoteQty");
+  const commissionsByAsset: Record<string, number> = {};
+  let fillQtyTotal = 0;
+  let fillQuoteTotal = 0;
+
+  for (const [index, fill] of order.fills.entries()) {
+    const price = requiredOrderAmount(fill.price, `fills[${index}].price`);
+    const qty = requiredOrderAmount(fill.qty, `fills[${index}].qty`);
+    const commission = requiredOrderAmount(fill.commission, `fills[${index}].commission`, true);
+    if (typeof fill.commissionAsset !== "string" || fill.commissionAsset.trim() === "") {
+      throw new Error(`Missing commissionAsset in Binance fill ${index}`);
+    }
+    fillQtyTotal += qty;
+    fillQuoteTotal += qty * price;
+    commissionsByAsset[fill.commissionAsset] =
+      (commissionsByAsset[fill.commissionAsset] ?? 0) + commission;
+  }
+
+  if (!near(fillQtyTotal, executedQty) || !near(fillQuoteTotal, quoteQty)) {
+    throw new Error("Binance order totals do not match the returned fills");
+  }
+
+  const expectedBalanceDeltas: Record<string, number> = {};
+  const addDelta = (asset: string, amount: number) => {
+    expectedBalanceDeltas[asset] = (expectedBalanceDeltas[asset] ?? 0) + amount;
+  };
+  addDelta(baseAsset, side === "BUY" ? fillQtyTotal : -fillQtyTotal);
+  addDelta(quoteAsset, side === "BUY" ? -fillQuoteTotal : fillQuoteTotal);
+  for (const [asset, commission] of Object.entries(commissionsByAsset)) {
+    addDelta(asset, -commission);
+  }
+
+  const baseCommission = commissionsByAsset[baseAsset] ?? 0;
+  const quoteCommission = commissionsByAsset[quoteAsset] ?? 0;
+  const netBaseAcquired = side === "BUY" ? fillQtyTotal - baseCommission : 0;
+  const baseConsumed = side === "SELL" ? fillQtyTotal + baseCommission : 0;
+  const netQuoteSpent = side === "BUY" ? fillQuoteTotal + quoteCommission : 0;
+  const netQuoteReceived = side === "SELL" ? fillQuoteTotal - quoteCommission : 0;
+
+  if (side === "BUY" && netBaseAcquired <= 0) {
+    throw new Error("Base-asset commissions consume the entire Binance buy fill");
+  }
+  if (side === "SELL" && netQuoteReceived < 0) {
+    throw new Error("Quote-asset commissions exceed Binance sell proceeds");
+  }
+
+  return {
+    executedQty: fillQtyTotal,
+    quoteQty: fillQuoteTotal,
+    averagePrice: fillQuoteTotal / fillQtyTotal,
+    commissionsByAsset,
+    netBaseAcquired,
+    baseConsumed,
+    netQuoteSpent,
+    netQuoteReceived,
+    expectedBalanceDeltas,
+  };
+}
+
+export function reconcileOrderBalances(
+  before: Record<string, AccountAssetBalance>,
+  after: Record<string, AccountAssetBalance>,
+  expectedBalanceDeltas: Record<string, number>,
+): BalanceReconciliation {
+  const expectedDeltas: Record<string, number> = {};
+  const actualDeltas: Record<string, number> = {};
+  let reconciled = true;
+
+  for (const asset of Object.keys(expectedBalanceDeltas)) {
+    const expected = expectedBalanceDeltas[asset] ?? 0;
+    const actual = (after[asset]?.total ?? 0) - (before[asset]?.total ?? 0);
+    expectedDeltas[asset] = expected;
+    actualDeltas[asset] = actual;
+    if (!near(actual, expected)) reconciled = false;
+  }
+
+  return { reconciled, expectedDeltas, actualDeltas };
+}
 
 function withTimeout(ms: number): AbortSignal {
   return AbortSignal.timeout(ms);
@@ -121,54 +273,51 @@ export async function prefetchAllOHLC(pairs: string[], concurrency = 4): Promise
   }
 }
 
-export async function fetchBalance(): Promise<Record<string, string>> {
-  const data = await privateRequest<{ balances: { asset: string; free: string }[] }>("/api/v3/account");
-  return Object.fromEntries(data.balances.map((b) => [b.asset, b.free]));
-}
-
-export async function fetchAccountAssetBalance(asset: string): Promise<number> {
+export async function fetchAccountBalances(): Promise<Record<string, AccountAssetBalance>> {
   const data = await privateRequest<{
     balances: { asset: string; free: string; locked?: string }[];
   }>("/api/v3/account");
-  const balance = data.balances.find((item) => item.asset === asset);
-  if (!balance) return 0;
-
-  const free = Number(balance.free);
-  const locked = Number(balance.locked ?? "0");
-  if (!Number.isFinite(free) || !Number.isFinite(locked)) {
-    throw new Error(`Invalid Binance balance for ${asset}`);
+  const result: Record<string, AccountAssetBalance> = {};
+  for (const balance of data.balances) {
+    const free = Number(balance.free);
+    const locked = Number(balance.locked ?? "0");
+    if (!balance.asset || !Number.isFinite(free) || free < 0 || !Number.isFinite(locked) || locked < 0) {
+      throw new Error(`Invalid Binance account balance for ${balance.asset || "unknown asset"}`);
+    }
+    result[balance.asset] = { free, locked, total: free + locked };
   }
-  return free + locked;
+  return result;
+}
+
+export async function fetchBalance(): Promise<Record<string, string>> {
+  const balances = await fetchAccountBalances();
+  return Object.fromEntries(Object.entries(balances).map(([asset, balance]) => [asset, String(balance.free)]));
 }
 
 export async function fetchUsdBalance(): Promise<number> {
-  const balance = await fetchBalance();
-  return parseFloat(balance["USD"] ?? "0");
+  const balance = await fetchAccountBalances();
+  return balance.USD?.free ?? 0;
 }
 
 export async function fetchUsdtBalance(): Promise<number> {
-  const balance = await fetchBalance();
-  return parseFloat(balance["USDT"] ?? "0");
-}
-
-export interface OrderResult {
-  txid: string[];
-  descr: { order: string };
+  const balance = await fetchAccountBalances();
+  return balance.USDT?.free ?? 0;
 }
 
 export async function placeMarketBuy(
   pair: string,
   quoteOrderQty: string,
-): Promise<{ executedQty: string }> {
-  return privateRequest<{ executedQty: string }>("/api/v3/order", {
+): Promise<BinanceOrderResponse> {
+  return privateRequest<BinanceOrderResponse>("/api/v3/order", {
     symbol: pair,
     side: "BUY",
     type: "MARKET",
     quoteOrderQty,
+    newOrderRespType: "FULL",
   }, "POST");
 }
 
-export async function placeMarketSell(pair: string, quantity: string): Promise<OrderResult> {
+export async function placeMarketSell(pair: string, quantity: string): Promise<BinanceOrderResponse> {
   const qty = Number.parseFloat(quantity);
   if (!Number.isFinite(qty) || qty <= 0) {
     throw new Error(`Invalid sell quantity for ${pair}: ${quantity}`);
@@ -194,8 +343,7 @@ export async function placeMarketSell(pair: string, quantity: string): Promise<O
     throw new Error(`Could not find a valid sell stepSize for ${pair}`);
   }
 
-  const sellQty = qty * 0.995;
-  const roundedQty = Math.floor(sellQty / stepSize) * stepSize;
+  const roundedQty = Math.floor(qty / stepSize) * stepSize;
   if (!Number.isFinite(roundedQty) || roundedQty <= 0) {
     throw new Error(`Sell quantity for ${pair} is below stepSize ${stepSizeText}`);
   }
@@ -204,13 +352,13 @@ export async function placeMarketSell(pair: string, quantity: string): Promise<O
     : 0;
   const roundedQuantity = roundedQty.toFixed(stepSizeDecimals);
 
-  await privateRequest("/api/v3/order", {
+  return privateRequest<BinanceOrderResponse>("/api/v3/order", {
     symbol: pair,
     side: "SELL",
     type: "MARKET",
     quantity: roundedQuantity,
+    newOrderRespType: "FULL",
   }, "POST");
-  return { txid: [`${pair}-sell-${Date.now()}`], descr: { order: `SELL ${roundedQuantity} of ${pair}` } };
 }
 
 /** Fetch the latest traded price for a single pair directly from Binance.US. */

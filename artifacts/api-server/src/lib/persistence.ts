@@ -1,14 +1,20 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { store } from "./store.js";
-import type { StoredTrade, StoredSettings, BalanceSnapshot, SwapConfirmation } from "./store.js";
+import type {
+  StoredTrade,
+  StoredSettings,
+  BalanceSnapshot,
+  SwapConfirmation,
+  ReconciliationIssue,
+} from "./store.js";
 import { getPatternHistory, setPatternHistory } from "./strategies/ml.js";
 import { logger } from "./logger.js";
 
 // Store state in a relative directory under the app's working directory.
 const DATA_DIR = "./data";
 const STATE_FILE = join(DATA_DIR, "bot-state.json");
-const STATE_VERSION = 6;
+const STATE_VERSION = 7;
 
 logger.info({ dataDir: DATA_DIR, stateFile: STATE_FILE }, "Persistence storage configured");
 
@@ -44,6 +50,8 @@ interface BotState {
   swapBannedUntil?: Record<string, number>;
   sellSignalBannedUntil?: Record<string, number>;
   swapConfirmation?: SwapConfirmation | null;
+  commissionTotalsByAsset?: Record<string, number>;
+  reconciliationIssues?: Record<string, ReconciliationIssue>;
 }
 
 export function saveMlState(): void {
@@ -74,6 +82,8 @@ export function saveMlState(): void {
       swapBannedUntil: store.swapBannedUntil,
       sellSignalBannedUntil: store.sellSignalBannedUntil,
       swapConfirmation: store.swapConfirmation,
+      commissionTotalsByAsset: store.commissionTotalsByAsset,
+      reconciliationIssues: store.reconciliationIssues,
     };
     const tempFile = `${STATE_FILE}.tmp`;
     mkdirSync(dirname(tempFile), { recursive: true });
@@ -183,6 +193,12 @@ export function loadMlState(): boolean {
       store.swapBannedUntil = state.swapBannedUntil;
     }
     if (state.version >= STATE_VERSION) {
+      if (state.commissionTotalsByAsset && typeof state.commissionTotalsByAsset === "object") {
+        store.commissionTotalsByAsset = state.commissionTotalsByAsset;
+      }
+      if (state.reconciliationIssues && typeof state.reconciliationIssues === "object") {
+        store.reconciliationIssues = state.reconciliationIssues;
+      }
       if (state.voteBelowThresholdScans && typeof state.voteBelowThresholdScans === "object") {
         store.voteBelowThresholdScans = state.voteBelowThresholdScans;
       }

@@ -5,15 +5,18 @@ import {
   updateTickerCache,
   fetchUsdBalance,
   fetchUsdtBalance,
-  fetchAccountAssetBalance,
+  fetchAccountBalances,
+  accountForOrderFills,
+  reconcileOrderBalances,
   placeMarketBuy,
   placeMarketSell,
   fetchSymbolPrice,
+  type BinanceOrderResponse,
 } from "./binance.js";
 import { encodePattern, recordPatternOutcome } from "./strategies/ml.js";
 import { saveMlState } from "./persistence.js";
 import { logger } from "./logger.js";
-import type { QuoteAsset, StoredTrade } from "./store.js";
+import type { QuoteAsset, ReconciliationIssue, StoredTrade } from "./store.js";
 
 const SCAN_INTERVAL_MS = 20_000;    // 20 seconds
 const VOTES_REFRESH_MS = 20_000;    // background votes refresh when bot is off
@@ -65,6 +68,37 @@ function generateId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
 
+function balanceDeltas(
+  before: Record<string, { total: number }>,
+  after: Record<string, { total: number }>,
+): Record<string, number> {
+  const assets = new Set([...Object.keys(before), ...Object.keys(after)]);
+  return Object.fromEntries(
+    [...assets].map((asset) => [asset, (after[asset]?.total ?? 0) - (before[asset]?.total ?? 0)]),
+  );
+}
+
+function markReconciliationRequired(issue: Omit<ReconciliationIssue, "createdAt">): void {
+  const completeIssue: ReconciliationIssue = {
+    ...issue,
+    createdAt: new Date().toISOString(),
+  };
+  store.requireReconciliation(completeIssue);
+  logger.error(
+    {
+      symbol: issue.symbol,
+      pair: issue.pair,
+      side: issue.side,
+      reason: issue.reason,
+      orderId: issue.orderId,
+      expectedDeltas: issue.expectedDeltas,
+      actualDeltas: issue.actualDeltas,
+    },
+    "RECONCILIATION_REQUIRED",
+  );
+  saveMlState();
+}
+
 function meetsEntryCriteria(
   result: { decision: string; confidence: number },
   voteThreshold: number,
@@ -81,6 +115,10 @@ async function openTrade(
   winningStrategies: string[],
   entryConfidence = 0
 ): Promise<void> {
+  if (store.isReconciliationRequired(symbol)) {
+    logger.warn({ symbol, pair }, "Trading halted for reconciliation-required position");
+    return;
+  }
   if (store.isBanned(symbol)) {
     logger.debug({ symbol }, "Trade entry rejected — symbol is on cooldown");
     return;
@@ -109,39 +147,111 @@ async function openTrade(
   }
 
   let quantity = perTrade / price;
+  let entryPrice = price;
+  let investedAmount = perTrade;
+  let buyOrderResponse: BinanceOrderResponse | undefined;
 
   if (store.settings.mode === "live") {
-    let holdingValue = 0;
+    let beforeBalances: Awaited<ReturnType<typeof fetchAccountBalances>>;
     try {
-      const [assetBalance, livePrice] = await Promise.all([
-        fetchAccountAssetBalance(symbol),
-        fetchSymbolPrice(pair),
-      ]);
-      holdingValue = assetBalance * livePrice;
+      beforeBalances = await fetchAccountBalances();
+      store.updateLiveAccountBalances(beforeBalances);
+      const livePrice = await fetchSymbolPrice(pair);
+      const assetBalance = beforeBalances[symbol]?.total ?? 0;
+      const holdingValue = assetBalance * livePrice;
       if (!Number.isFinite(holdingValue)) {
         throw new Error(`Invalid estimated holding value for ${symbol}`);
+      }
+      if (holdingValue > 1) {
+        logger.info({ symbol, assetBalance, livePrice, holdingValue }, "Skipping buy - already holding");
+        return;
       }
     } catch (err) {
       logger.error({ err, symbol }, "Failed to verify Binance balance; skipping live buy");
       return;
     }
 
-    if (holdingValue > 1) {
-      logger.info({ symbol, holdingValue }, "Skipping buy - already holding");
+    try {
+      buyOrderResponse = await placeMarketBuy(pair, perTrade.toFixed(2));
+    } catch (err) {
+      let actualDeltas: Record<string, number> | undefined;
+      try {
+        const afterBalances = await fetchAccountBalances();
+        store.updateLiveAccountBalances(afterBalances);
+        actualDeltas = balanceDeltas(beforeBalances, afterBalances);
+      } catch (balanceErr) {
+        logger.error({ err: balanceErr, symbol }, "Failed to refresh balances after uncertain buy response");
+      }
+      markReconciliationRequired({
+        symbol,
+        pair,
+        side: "BUY",
+        reason: `Buy order outcome could not be confirmed: ${err instanceof Error ? err.message : String(err)}`,
+        actualDeltas,
+      });
       return;
     }
 
+    let accounting;
     try {
-      const order = await placeMarketBuy(pair, perTrade.toFixed(2));
-      const executedQuantity = Number.parseFloat(order.executedQty);
-      if (!Number.isFinite(executedQuantity) || executedQuantity <= 0) {
-        throw new Error(`Invalid executedQty from Binance: ${order.executedQty}`);
-      }
-      // Live positions must use Binance's filled quantity, not the price estimate.
-      quantity = executedQuantity;
+      accounting = accountForOrderFills(buyOrderResponse, "BUY", symbol, quoteAsset);
     } catch (err) {
-      logger.error({ err, symbol }, "Failed to place live buy order");
+      let actualDeltas: Record<string, number> | undefined;
+      try {
+        const afterBalances = await fetchAccountBalances();
+        store.updateLiveAccountBalances(afterBalances);
+        actualDeltas = balanceDeltas(beforeBalances, afterBalances);
+      } catch (balanceErr) {
+        logger.error({ err: balanceErr, symbol }, "Failed to refresh balances after incomplete buy fills");
+      }
+      markReconciliationRequired({
+        symbol,
+        pair,
+        side: "BUY",
+        orderId: buyOrderResponse.orderId,
+        reason: `Buy fill commission data is incomplete: ${err instanceof Error ? err.message : String(err)}`,
+        orderResponse: buyOrderResponse,
+        actualDeltas,
+      });
       return;
+    }
+
+    store.addCommissionsByAsset(accounting.commissionsByAsset);
+    quantity = accounting.netBaseAcquired;
+    entryPrice = accounting.averagePrice;
+    investedAmount = accounting.netQuoteSpent;
+
+    let reconciliationReason: string | undefined;
+    let actualDeltas: Record<string, number> | undefined;
+    try {
+      const afterBalances = await fetchAccountBalances();
+      store.updateLiveAccountBalances(afterBalances);
+      const reconciliation = reconcileOrderBalances(
+        beforeBalances,
+        afterBalances,
+        accounting.expectedBalanceDeltas,
+      );
+      actualDeltas = reconciliation.actualDeltas;
+      if (!reconciliation.reconciled) {
+        reconciliationReason = "Post-buy Binance balances do not match fill-level commissions";
+      }
+    } catch (err) {
+      reconciliationReason = `Could not verify post-buy Binance balances: ${err instanceof Error ? err.message : String(err)}`;
+    }
+
+    if (reconciliationReason) {
+      // The fill data still gives an exact local quantity, but this position is
+      // frozen until the exchange/account discrepancy is reconciled.
+      store.requireReconciliation({
+        symbol,
+        pair,
+        side: "BUY",
+        createdAt: new Date().toISOString(),
+        reason: reconciliationReason,
+        orderId: buyOrderResponse.orderId,
+        expectedDeltas: accounting.expectedBalanceDeltas,
+        actualDeltas,
+      });
     }
   }
 
@@ -155,10 +265,10 @@ async function openTrade(
     symbol,
     pair,
     name,
-    entryPrice: price,
-    currentPrice: price,
+    entryPrice,
+    currentPrice: entryPrice,
     quantity,
-    investedUsd: perTrade,
+    investedUsd: investedAmount,
     profitPercent: 0,
     profitUsd: 0,
     status: "open",
@@ -168,14 +278,22 @@ async function openTrade(
     closedAt: null,
     paperMode: store.settings.mode === "paper",
     quoteAsset,
-    highestPrice: price,
+    highestPrice: entryPrice,
     trailingActive: false,
     entryConfidence,
     closeReason: null,
+    ...(buyOrderResponse ? { buyOrderResponse } : {}),
   };
 
   store.trades.push(trade);
-  logger.info({ symbol, price, perTrade, mode: store.settings.mode }, "Trade opened");
+  logger.info({ symbol, price: entryPrice, perTrade: investedAmount, quantity, mode: store.settings.mode }, "Trade opened");
+  if (store.isReconciliationRequired(symbol)) {
+    logger.error(
+      { symbol, pair, orderId: buyOrderResponse?.orderId },
+      "RECONCILIATION_REQUIRED",
+    );
+  }
+  saveMlState();
 }
 
 export async function closeTrade(
@@ -183,20 +301,142 @@ export async function closeTrade(
   reason: "profit" | "stop" | "sell_signal" | "manual" | "swapped",
   exitPrice?: number,
 ): Promise<void> {
-  const quoteAsset = trade.quoteAsset ?? "USD";
-  const priceCache = quoteAsset === "USDT" ? store.usdtMarketCache : store.marketCache;
-  const price = exitPrice ?? priceCache[trade.symbol]?.price ?? trade.currentPrice;
-
-  if (store.settings.mode === "live") {
-    try {
-      await placeMarketSell(trade.pair, String(trade.quantity));
-    } catch (err) {
-      logger.error({ err, symbol: trade.symbol }, "Failed to place live sell order");
-      return;
-    }
+  if (store.isReconciliationRequired(trade.symbol)) {
+    logger.warn({ symbol: trade.symbol, pair: trade.pair }, "Trading halted for reconciliation-required position");
+    return;
   }
 
-  const exitValue = trade.quantity * price;
+  const quoteAsset = trade.quoteAsset ?? "USD";
+  const priceCache = quoteAsset === "USDT" ? store.usdtMarketCache : store.marketCache;
+  let price = exitPrice ?? priceCache[trade.symbol]?.price ?? trade.currentPrice;
+  let exitValue = trade.quantity * price;
+
+  if (store.settings.mode === "live") {
+    let beforeBalances: Awaited<ReturnType<typeof fetchAccountBalances>>;
+    try {
+      beforeBalances = await fetchAccountBalances();
+      store.updateLiveAccountBalances(beforeBalances);
+    } catch (err) {
+      logger.error({ err, symbol: trade.symbol }, "Failed to verify Binance balance; skipping live sell");
+      return;
+    }
+
+    const freeBaseBalance = beforeBalances[trade.symbol]?.free ?? 0;
+    if (freeBaseBalance + 1e-8 < trade.quantity) {
+      markReconciliationRequired({
+        symbol: trade.symbol,
+        pair: trade.pair,
+        side: "SELL",
+        tradeId: trade.id,
+        reason: `Local position quantity ${trade.quantity} exceeds Binance free balance ${freeBaseBalance}`,
+      });
+      return;
+    }
+
+    let sellOrderResponse: BinanceOrderResponse;
+    try {
+      sellOrderResponse = await placeMarketSell(trade.pair, String(trade.quantity));
+      trade.sellOrderResponses = [...(trade.sellOrderResponses ?? []), sellOrderResponse];
+    } catch (err) {
+      let actualDeltas: Record<string, number> | undefined;
+      try {
+        const afterBalances = await fetchAccountBalances();
+        store.updateLiveAccountBalances(afterBalances);
+        actualDeltas = balanceDeltas(beforeBalances, afterBalances);
+      } catch (balanceErr) {
+        logger.error({ err: balanceErr, symbol: trade.symbol }, "Failed to refresh balances after uncertain sell response");
+      }
+      markReconciliationRequired({
+        symbol: trade.symbol,
+        pair: trade.pair,
+        side: "SELL",
+        tradeId: trade.id,
+        reason: `Sell order outcome could not be confirmed: ${err instanceof Error ? err.message : String(err)}`,
+        actualDeltas,
+      });
+      return;
+    }
+
+    let accounting;
+    try {
+      accounting = accountForOrderFills(sellOrderResponse, "SELL", trade.symbol, quoteAsset);
+    } catch (err) {
+      let actualDeltas: Record<string, number> | undefined;
+      try {
+        const afterBalances = await fetchAccountBalances();
+        store.updateLiveAccountBalances(afterBalances);
+        actualDeltas = balanceDeltas(beforeBalances, afterBalances);
+      } catch (balanceErr) {
+        logger.error({ err: balanceErr, symbol: trade.symbol }, "Failed to refresh balances after incomplete sell fills");
+      }
+      markReconciliationRequired({
+        symbol: trade.symbol,
+        pair: trade.pair,
+        side: "SELL",
+        orderId: sellOrderResponse.orderId,
+        tradeId: trade.id,
+        reason: `Sell fill commission data is incomplete: ${err instanceof Error ? err.message : String(err)}`,
+        actualDeltas,
+      });
+      return;
+    }
+
+    store.addCommissionsByAsset(accounting.commissionsByAsset);
+
+    let afterBalances: Awaited<ReturnType<typeof fetchAccountBalances>>;
+    try {
+      afterBalances = await fetchAccountBalances();
+      store.updateLiveAccountBalances(afterBalances);
+    } catch (err) {
+      markReconciliationRequired({
+        symbol: trade.symbol,
+        pair: trade.pair,
+        side: "SELL",
+        orderId: sellOrderResponse.orderId,
+        tradeId: trade.id,
+        reason: `Could not verify post-sell Binance balances: ${err instanceof Error ? err.message : String(err)}`,
+        expectedDeltas: accounting.expectedBalanceDeltas,
+      });
+      return;
+    }
+
+    const reconciliation = reconcileOrderBalances(
+      beforeBalances,
+      afterBalances,
+      accounting.expectedBalanceDeltas,
+    );
+    if (!reconciliation.reconciled) {
+      markReconciliationRequired({
+        symbol: trade.symbol,
+        pair: trade.pair,
+        side: "SELL",
+        orderId: sellOrderResponse.orderId,
+        tradeId: trade.id,
+        reason: "Post-sell Binance balances do not match fill-level commissions",
+        expectedDeltas: reconciliation.expectedDeltas,
+        actualDeltas: reconciliation.actualDeltas,
+      });
+      return;
+    }
+
+    if (Math.abs(accounting.baseConsumed - trade.quantity) > 1e-8) {
+      markReconciliationRequired({
+        symbol: trade.symbol,
+        pair: trade.pair,
+        side: "SELL",
+        orderId: sellOrderResponse.orderId,
+        tradeId: trade.id,
+        reason: "Sell fills do not fully reconcile with the local position quantity",
+        expectedDeltas: reconciliation.expectedDeltas,
+        actualDeltas: reconciliation.actualDeltas,
+      });
+      return;
+    }
+
+    price = accounting.averagePrice;
+    exitValue = accounting.netQuoteReceived;
+  }
+
   const profitUsd = exitValue - trade.investedUsd;
   const profitPercent = (profitUsd / trade.investedUsd) * 100;
 
