@@ -69,6 +69,7 @@ async function selectMarket(symbol: string): Promise<SelectedMarket | null> {
   if (!book) return null;
   const spread = (book.askPrice - book.bidPrice) / book.askPrice;
   if (spread > 0.005) return null;
+  if (book.askPrice * book.askQty < 50 || book.bidPrice * book.bidQty < 50) return null;
 
   return market;
 }
@@ -689,7 +690,7 @@ async function scan(): Promise<void> {
           .map((v) => v.strategyId);
         const selectedMarket = await selectMarket(signal.symbol);
         if (!selectedMarket) {
-          logger.debug({ symbol: signal.symbol }, "BUY signal rejected — no market meets volume and spread requirements");
+          logger.debug({ symbol: signal.symbol }, "BUY signal rejected — no market meets volume, spread, and top-of-book liquidity requirements");
           continue;
         }
         await openTrade(
