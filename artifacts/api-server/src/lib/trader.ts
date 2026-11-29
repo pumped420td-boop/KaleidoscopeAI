@@ -833,7 +833,6 @@ async function scan(): Promise<void> {
 export async function startBot(): Promise<void> {
   if (store.running) return;
   store.running = true;
-  logger.info({ mode: store.settings.mode }, "Bot started");
 
   // Scan loop handles all refreshes — stop the standalone background timers
   if (votesInterval) { clearInterval(votesInterval); votesInterval = null; }
@@ -846,6 +845,18 @@ export async function startBot(): Promise<void> {
     // ignore on startup
   }
 
+  const hasValidMarketPrice = Object.values(store.marketCache).some(
+    (market) => Number.isFinite(market.price) && market.price > 0,
+  );
+  if (!hasValidMarketPrice) {
+    store.running = false;
+    logger.warn("Bot start aborted — no valid market prices are available");
+    if (!marketInterval) marketInterval = setInterval(refreshMarketCache, MARKET_REFRESH_MS);
+    if (!votesInterval) votesInterval = setInterval(refreshVotesCache, VOTES_REFRESH_MS);
+    return;
+  }
+
+  logger.info({ mode: store.settings.mode }, "Bot started");
   await scan();
   scanInterval = setInterval(scan, SCAN_INTERVAL_MS);
 }
