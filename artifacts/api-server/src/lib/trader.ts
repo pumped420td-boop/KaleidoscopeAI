@@ -21,7 +21,7 @@ import type { QuoteAsset, ReconciliationIssue, StoredTrade } from "./store.js";
 const SCAN_INTERVAL_MS = 20_000;    // 20 seconds
 const VOTES_REFRESH_MS = 20_000;    // background votes refresh when bot is off
 const MARKET_REFRESH_MS = 20_000;   // background market cache refresh when bot is off
-const MIN_VOLUME_USD = 500;
+const MIN_VOLUME_USD = 20_000;
 const SWAP_MIN_ADVANTAGE = 0.05;
 const SWAP_CONFIRMATION_SCANS = 3;
 const VOTE_EXIT_CONFIRMATION_SCANS = 5;
