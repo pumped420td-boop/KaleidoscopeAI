@@ -369,6 +369,33 @@ export async function fetchSymbolPrice(pair: string): Promise<number> {
   return price;
 }
 
+/** Fetch the current best bid and ask for a Binance.US pair. */
+export async function fetchBookTicker(
+  pair: string,
+): Promise<{ bidPrice: number; askPrice: number } | null> {
+  try {
+    const data = await publicGet<{ bidPrice: string; askPrice: string }>(
+      "/api/v3/ticker/bookTicker",
+      { symbol: pair },
+    );
+    const bidPrice = Number(data.bidPrice);
+    const askPrice = Number(data.askPrice);
+    if (
+      !Number.isFinite(bidPrice) ||
+      !Number.isFinite(askPrice) ||
+      bidPrice <= 0 ||
+      askPrice <= 0 ||
+      bidPrice > askPrice
+    ) {
+      throw new Error(`Invalid Binance.US book ticker for ${pair}`);
+    }
+    return { bidPrice, askPrice };
+  } catch (err) {
+    logger.warn({ err, pair }, "Binance.US book ticker fetch failed");
+    return null;
+  }
+}
+
 /** Refresh the market cache for all given Binance.US pairs in batches of 20 */
 export async function updateTickerCache(pairs: string[]): Promise<void> {
   const BATCH = 20;

@@ -11,6 +11,7 @@ import {
   placeMarketBuy,
   placeMarketSell,
   fetchSymbolPrice,
+  fetchBookTicker,
   type BinanceOrderResponse,
 } from "./binance.js";
 import { encodePattern, recordPatternOutcome } from "./strategies/ml.js";
@@ -47,21 +48,29 @@ interface SelectedMarket {
   price: number;
 }
 
-function selectMarket(symbol: string): SelectedMarket | null {
+async function selectMarket(symbol: string): Promise<SelectedMarket | null> {
   const coin = COINS.find((c) => c.symbol === symbol);
   if (!coin) return null;
 
   const usd = store.marketCache[symbol];
+  let market: SelectedMarket | null = null;
   if (usd && usd.volume24h >= MIN_VOLUME_USD) {
-    return { pair: coin.pair, quoteAsset: "USD", price: usd.price };
+    market = { pair: coin.pair, quoteAsset: "USD", price: usd.price };
   }
 
   const usdt = store.usdtMarketCache[symbol];
-  if (usdt && usdt.volume24h >= MIN_VOLUME_USD) {
-    return { pair: getUsdtPair(coin), quoteAsset: "USDT", price: usdt.price };
+  if (!market && usdt && usdt.volume24h >= MIN_VOLUME_USD) {
+    market = { pair: getUsdtPair(coin), quoteAsset: "USDT", price: usdt.price };
   }
 
-  return null;
+  if (!market) return null;
+
+  const book = await fetchBookTicker(market.pair);
+  if (!book) return null;
+  const spread = (book.askPrice - book.bidPrice) / book.askPrice;
+  if (spread > 0.005) return null;
+
+  return market;
 }
 
 function generateId(): string {
@@ -678,9 +687,9 @@ async function scan(): Promise<void> {
         const winningStrategies = signal.votes
           .filter((v) => v.vote === "buy")
           .map((v) => v.strategyId);
-        const selectedMarket = selectMarket(signal.symbol);
+        const selectedMarket = await selectMarket(signal.symbol);
         if (!selectedMarket) {
-          logger.debug({ symbol: signal.symbol }, "BUY signal rejected — neither USD nor USDT liquidity meets threshold");
+          logger.debug({ symbol: signal.symbol }, "BUY signal rejected — no market meets volume and spread requirements");
           continue;
         }
         await openTrade(
@@ -728,7 +737,7 @@ async function scan(): Promise<void> {
           ? swappableTrades.find((t) => t.symbol === weakestVote.symbol)
           : undefined;
 
-        const bestSwap = allVoteResults
+        const swapCandidates = allVoteResults
           .filter((r) => !activeSymbols.has(r.symbol))
           .filter((r) =>
             !store.isBanned(r.symbol) &&
@@ -736,8 +745,17 @@ async function scan(): Promise<void> {
             !store.isSellSignalBanned(r.symbol)
           )
           .filter((r) => meetsEntryCriteria(r, store.settings.voteThreshold))
-          .filter((r) => selectMarket(r.symbol) !== null)
-          .sort((a, b) => b.confidence - a.confidence)[0];
+          .sort((a, b) => b.confidence - a.confidence);
+        let bestSwap: (typeof allVoteResults)[number] | undefined;
+        let bestSwapMarket: SelectedMarket | null = null;
+        for (const candidate of swapCandidates) {
+          const candidateMarket = await selectMarket(candidate.symbol);
+          if (candidateMarket) {
+            bestSwap = candidate;
+            bestSwapMarket = candidateMarket;
+            break;
+          }
+        }
 
         if (
           weakestTrade &&
@@ -762,7 +780,7 @@ async function scan(): Promise<void> {
 
           const confirmation = store.swapConfirmation;
           if (confirmation && confirmation.scans >= SWAP_CONFIRMATION_SCANS) {
-            const selectedMarket = selectMarket(bestSwap.symbol);
+            const selectedMarket = bestSwapMarket;
             if (selectedMarket) {
               logger.info(
                 {
