@@ -89,6 +89,9 @@ export const TradeCloseReason = {
   sell_signal: 'sell_signal',
   manual: 'manual',
   swapped: 'swapped',
+  hard_stop: 'hard_stop',
+  trailing_stop: 'trailing_stop',
+  signal_degradation: 'signal_degradation',
 } as const;
 
 export type BinanceOrderResponseSide = typeof BinanceOrderResponseSide[keyof typeof BinanceOrderResponseSide];

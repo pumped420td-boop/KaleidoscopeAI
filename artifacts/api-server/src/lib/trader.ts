@@ -17,7 +17,7 @@ import {
 import { encodePattern, recordPatternOutcome } from "./strategies/ml.js";
 import { saveMlState } from "./persistence.js";
 import { logger } from "./logger.js";
-import type { QuoteAsset, ReconciliationIssue, StoredTrade } from "./store.js";
+import type { QuoteAsset, ReconciliationIssue, StoredTrade, TradeCloseReason } from "./store.js";
 
 const SCAN_INTERVAL_MS = 20_000;    // 20 seconds
 const VOTES_REFRESH_MS = 20_000;    // background votes refresh when bot is off
@@ -308,7 +308,7 @@ async function openTrade(
 
 export async function closeTrade(
   trade: StoredTrade,
-  reason: "profit" | "stop" | "sell_signal" | "manual" | "swapped",
+  reason: Exclude<TradeCloseReason, null>,
   exitPrice?: number,
 ): Promise<void> {
   if (store.isReconciliationRequired(trade.symbol)) {
@@ -453,10 +453,13 @@ export async function closeTrade(
   trade.currentPrice = price;
   trade.profitUsd = profitUsd;
   trade.profitPercent = profitPercent;
-  trade.status = reason === "stop" ? "stopped" : "closed";
+  trade.status =
+    reason === "hard_stop" || reason === "trailing_stop" || reason === "stop"
+      ? "stopped"
+      : "closed";
   trade.closedAt = new Date().toISOString();
   trade.closeReason = reason;
-  if (reason === "sell_signal") {
+  if (reason === "signal_degradation" || reason === "sell_signal") {
     store.banAfterSellSignal(trade.symbol, SELL_SIGNAL_REENTRY_COOLDOWN_MS);
   }
 
@@ -482,7 +485,12 @@ export async function closeTrade(
   }
 
   logger.info(
-    { symbol: trade.symbol, profitPercent: profitPercent.toFixed(2), reason, mode: store.settings.mode },
+    {
+      symbol: trade.symbol,
+      profitPercent: profitPercent.toFixed(2),
+      exitReason: reason,
+      mode: store.settings.mode,
+    },
     "Trade closed"
   );
 
@@ -532,7 +540,10 @@ async function updateActiveTrades(): Promise<void> {
     const stopLossPrice = trade.entryPrice * (1 - store.settings.stopLossPercent / 100);
     const hardDropPct = ((trade.entryPrice - price) / trade.entryPrice) * 100;
     if (price <= stopLossPrice) {
-      logger.info({ symbol: trade.symbol, hardDropPct: hardDropPct.toFixed(2) }, "Hard stop loss triggered — banning for 1 hour");
+      logger.info(
+        { symbol: trade.symbol, hardDropPct: hardDropPct.toFixed(2), exitReason: "hard_stop" },
+        "Hard stop loss triggered — banning for 1 hour",
+      );
       store.banSymbol(trade.symbol, 3_600_000);
       // Paper mode models a stop at the configured threshold even when the
       // observed market price gaps below it. Live mode keeps the observed
@@ -540,7 +551,7 @@ async function updateActiveTrades(): Promise<void> {
       const paperStopPrice = trade.entryPrice * (1 - store.settings.stopLossPercent / 100);
       await closeTrade(
         trade,
-        "stop",
+        "hard_stop",
         store.settings.mode === "paper" ? paperStopPrice : undefined,
       );
       continue;
@@ -559,7 +570,7 @@ async function updateActiveTrades(): Promise<void> {
     if (trade.trailingActive) {
       const trailingDropPct = ((trade.highestPrice - price) / trade.highestPrice) * 100;
       if (trailingDropPct >= store.settings.trailingStop) {
-        await closeTrade(trade, "stop");
+        await closeTrade(trade, "trailing_stop");
         continue;
       }
     }
@@ -661,10 +672,11 @@ async function scan(): Promise<void> {
               confidence: voteResult.confidence.toFixed(3),
               minimumConfidence: (store.settings.voteThreshold / 14).toFixed(3),
               confirmationScans: lowVoteScans,
+              exitReason: "signal_degradation",
             },
             "Closing trade after five consecutive scans below entry criteria"
           );
-          await closeTrade(trade, "sell_signal");
+          await closeTrade(trade, "signal_degradation");
           delete store.voteBelowThresholdScans[trade.id];
         }
       } else {

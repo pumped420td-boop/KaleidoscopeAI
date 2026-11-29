@@ -375,7 +375,7 @@ components:
         closeReason:
           type: string
           nullable: true
-          enum: [profit, stop, sell_signal, manual, swapped]
+          enum: [profit, stop, sell_signal, manual, swapped, hard_stop, trailing_stop, signal_degradation]
           description: Why the trade was closed
         buyOrderResponse:
           $ref: "#/components/schemas/BinanceOrderResponse"

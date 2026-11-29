@@ -1,4 +1,14 @@
 export type QuoteAsset = "USD" | "USDT";
+export type TradeCloseReason =
+  | "profit"
+  | "stop"
+  | "sell_signal"
+  | "manual"
+  | "swapped"
+  | "hard_stop"
+  | "trailing_stop"
+  | "signal_degradation"
+  | null;
 
 export interface StoredTrade {
   id: string;
@@ -22,7 +32,7 @@ export interface StoredTrade {
   highestPrice: number;
   trailingActive: boolean;
   entryConfidence: number;
-  closeReason: "profit" | "stop" | "sell_signal" | "manual" | "swapped" | null;
+  closeReason: TradeCloseReason;
   buyOrderResponse?: unknown;
   sellOrderResponses?: unknown[];
 }

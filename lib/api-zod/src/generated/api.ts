@@ -91,7 +91,7 @@ export const StartBotResponse = zod.object({
   "highestPrice": zod.number(),
   "trailingActive": zod.boolean(),
   "entryConfidence": zod.number().describe('Voting confidence score (0-1) at the time this trade was opened'),
-  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped']).nullish().describe('Why the trade was closed'),
+  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped', 'hard_stop', 'trailing_stop', 'signal_degradation']).nullish().describe('Why the trade was closed'),
   "buyOrderResponse": zod.object({
   "symbol": zod.string().optional(),
   "orderId": zod.number().optional(),
@@ -164,7 +164,7 @@ export const StartBotResponse = zod.object({
   "highestPrice": zod.number(),
   "trailingActive": zod.boolean(),
   "entryConfidence": zod.number().describe('Voting confidence score (0-1) at the time this trade was opened'),
-  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped']).nullish().describe('Why the trade was closed'),
+  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped', 'hard_stop', 'trailing_stop', 'signal_degradation']).nullish().describe('Why the trade was closed'),
   "buyOrderResponse": zod.object({
   "symbol": zod.string().optional(),
   "orderId": zod.number().optional(),
@@ -240,7 +240,7 @@ export const StopBotResponse = zod.object({
   "highestPrice": zod.number(),
   "trailingActive": zod.boolean(),
   "entryConfidence": zod.number().describe('Voting confidence score (0-1) at the time this trade was opened'),
-  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped']).nullish().describe('Why the trade was closed'),
+  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped', 'hard_stop', 'trailing_stop', 'signal_degradation']).nullish().describe('Why the trade was closed'),
   "buyOrderResponse": zod.object({
   "symbol": zod.string().optional(),
   "orderId": zod.number().optional(),
@@ -313,7 +313,7 @@ export const StopBotResponse = zod.object({
   "highestPrice": zod.number(),
   "trailingActive": zod.boolean(),
   "entryConfidence": zod.number().describe('Voting confidence score (0-1) at the time this trade was opened'),
-  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped']).nullish().describe('Why the trade was closed'),
+  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped', 'hard_stop', 'trailing_stop', 'signal_degradation']).nullish().describe('Why the trade was closed'),
   "buyOrderResponse": zod.object({
   "symbol": zod.string().optional(),
   "orderId": zod.number().optional(),
@@ -389,7 +389,7 @@ export const GetBotStatusResponse = zod.object({
   "highestPrice": zod.number(),
   "trailingActive": zod.boolean(),
   "entryConfidence": zod.number().describe('Voting confidence score (0-1) at the time this trade was opened'),
-  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped']).nullish().describe('Why the trade was closed'),
+  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped', 'hard_stop', 'trailing_stop', 'signal_degradation']).nullish().describe('Why the trade was closed'),
   "buyOrderResponse": zod.object({
   "symbol": zod.string().optional(),
   "orderId": zod.number().optional(),
@@ -462,7 +462,7 @@ export const GetBotStatusResponse = zod.object({
   "highestPrice": zod.number(),
   "trailingActive": zod.boolean(),
   "entryConfidence": zod.number().describe('Voting confidence score (0-1) at the time this trade was opened'),
-  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped']).nullish().describe('Why the trade was closed'),
+  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped', 'hard_stop', 'trailing_stop', 'signal_degradation']).nullish().describe('Why the trade was closed'),
   "buyOrderResponse": zod.object({
   "symbol": zod.string().optional(),
   "orderId": zod.number().optional(),
@@ -538,7 +538,7 @@ export const CloseTradeResponse = zod.object({
   "highestPrice": zod.number(),
   "trailingActive": zod.boolean(),
   "entryConfidence": zod.number().describe('Voting confidence score (0-1) at the time this trade was opened'),
-  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped']).nullish().describe('Why the trade was closed'),
+  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped', 'hard_stop', 'trailing_stop', 'signal_degradation']).nullish().describe('Why the trade was closed'),
   "buyOrderResponse": zod.object({
   "symbol": zod.string().optional(),
   "orderId": zod.number().optional(),
@@ -617,7 +617,7 @@ export const GetTradesResponse = zod.object({
   "highestPrice": zod.number(),
   "trailingActive": zod.boolean(),
   "entryConfidence": zod.number().describe('Voting confidence score (0-1) at the time this trade was opened'),
-  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped']).nullish().describe('Why the trade was closed'),
+  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped', 'hard_stop', 'trailing_stop', 'signal_degradation']).nullish().describe('Why the trade was closed'),
   "buyOrderResponse": zod.object({
   "symbol": zod.string().optional(),
   "orderId": zod.number().optional(),

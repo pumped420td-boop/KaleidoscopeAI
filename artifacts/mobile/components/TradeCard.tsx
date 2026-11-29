@@ -47,16 +47,35 @@ export function TradeCard({ trade }: Props) {
 
   const statusLabel = () => {
     if (isOpen) return trade.trailingActive ? "TRAILING" : "OPEN";
-    if (trade.closeReason === "swapped") return "SWAPPED";
+    switch (trade.closeReason) {
+      case "swapped":
+        return "SWAPPED";
+      case "hard_stop":
+        return "HARD STOP";
+      case "trailing_stop":
+        return "TRAILING STOP";
+      case "signal_degradation":
+      case "sell_signal":
+        return "SIGNAL DEGRADED";
+      case "manual":
+        return "CLOSED";
+      case "profit":
+        return "PROFIT";
+    }
     if (trade.status === "stopped") return "STOPPED";
-    if (trade.closeReason === "manual") return "CLOSED";
     return trade.status.toUpperCase();
   };
 
   const statusColor = () => {
     if (isOpen) return colors.primary;
     if (trade.closeReason === "swapped") return (colors as any).warning;
-    if (trade.status === "stopped") return colors.destructive;
+    if (
+      trade.closeReason === "hard_stop" ||
+      trade.closeReason === "trailing_stop" ||
+      trade.status === "stopped"
+    ) {
+      return colors.destructive;
+    }
     return colors.mutedForeground;
   };
 
