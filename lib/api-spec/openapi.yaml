@@ -377,7 +377,61 @@ components:
           nullable: true
           enum: [profit, stop, sell_signal, manual, swapped]
           description: Why the trade was closed
+        buyOrderResponse:
+          $ref: "#/components/schemas/BinanceOrderResponse"
+        sellOrderResponses:
+          type: array
+          items:
+            $ref: "#/components/schemas/BinanceOrderResponse"
       required: [id, symbol, pair, name, entryPrice, currentPrice, quantity, investedUsd, profitPercent, profitUsd, status, strategy, winningStrategies, openedAt, paperMode, quoteAsset, highestPrice, trailingActive, entryConfidence]
+
+    BinanceOrderFill:
+      type: object
+      properties:
+        price:
+          type: string
+        qty:
+          type: string
+        commission:
+          type: string
+        commissionAsset:
+          type: string
+      required: [price, qty, commission, commissionAsset]
+      additionalProperties: true
+
+    BinanceOrderResponse:
+      type: object
+      properties:
+        symbol:
+          type: string
+        orderId:
+          type: integer
+        clientOrderId:
+          type: string
+        transactTime:
+          type: integer
+        price:
+          type: string
+        origQty:
+          type: string
+        executedQty:
+          type: string
+        cummulativeQuoteQty:
+          type: string
+        status:
+          type: string
+        timeInForce:
+          type: string
+        type:
+          type: string
+        side:
+          type: string
+          enum: [BUY, SELL]
+        fills:
+          type: array
+          items:
+            $ref: "#/components/schemas/BinanceOrderFill"
+      additionalProperties: true
 
     TradeList:
       type: object
@@ -586,6 +640,33 @@ components:
           type: number
       required: [ts, balance, pnl]
 
+    AccountAssetBalance:
+      type: object
+      properties:
+        free:
+          type: number
+        locked:
+          type: number
+        total:
+          type: number
+      required: [free, locked, total]
+
+    ReconciliationIssueSummary:
+      type: object
+      properties:
+        symbol:
+          type: string
+        pair:
+          type: string
+        side:
+          type: string
+          enum: [BUY, SELL]
+        createdAt:
+          type: string
+        reason:
+          type: string
+      required: [symbol, pair, side, createdAt, reason]
+
     Portfolio:
       type: object
       properties:
@@ -637,4 +718,22 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/BalanceSnapshot"
-      required: [totalBalance, availableBalance, allocatedBalance, allocatedInTrades, totalPnl, dailyPnl, totalPnlPercent, winRate, totalTrades, paperMode, balanceHistory, usdtStartingBalance, usdtCurrentBalance, usdtBalance, usdtAmountInvested, usdtAvailableBalance, usdtRealizedPnl, usdtUnrealizedPnl, usdtTotalPnl, usdtTradeCount, usdtBalanceHistory]
+        liveAssetBalances:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/AccountAssetBalance"
+        liveBalancesSyncedAt:
+          type: string
+          nullable: true
+        liveBalanceSyncError:
+          type: string
+          nullable: true
+        commissionTotalsByAsset:
+          type: object
+          additionalProperties:
+            type: number
+        reconciliationIssues:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReconciliationIssueSummary"
+      required: [totalBalance, availableBalance, allocatedBalance, allocatedInTrades, totalPnl, dailyPnl, totalPnlPercent, winRate, totalTrades, paperMode, balanceHistory, usdtStartingBalance, usdtCurrentBalance, usdtBalance, usdtAmountInvested, usdtAvailableBalance, usdtRealizedPnl, usdtUnrealizedPnl, usdtTotalPnl, usdtTradeCount, usdtBalanceHistory, liveAssetBalances, liveBalancesSyncedAt, liveBalanceSyncError, commissionTotalsByAsset, reconciliationIssues]

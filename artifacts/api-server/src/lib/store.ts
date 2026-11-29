@@ -117,6 +117,7 @@ class Store {
   liveUsdtBalance = 0;
   liveAssetBalances: Record<string, AccountAssetBalance> = {};
   liveBalancesSyncedAt: string | null = null;
+  liveBalanceSyncError: string | null = null;
   commissionTotalsByAsset: Record<string, number> = {};
   reconciliationIssues: Record<string, ReconciliationIssue> = {};
 
@@ -279,6 +280,7 @@ class Store {
     this.liveBalance = balances.USD?.free ?? 0;
     this.liveUsdtBalance = balances.USDT?.free ?? 0;
     this.liveBalancesSyncedAt = new Date().toISOString();
+    this.liveBalanceSyncError = null;
   }
 
   addCommissionsByAsset(commissions: Record<string, number>): void {

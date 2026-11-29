@@ -5,6 +5,7 @@
  * Binance.US Trading Bot API
  * OpenAPI spec version: 0.1.0
  */
+import type { BinanceOrderResponse } from './binanceOrderResponse';
 import type { TradeCloseReason } from './tradeCloseReason';
 import type { TradeQuoteAsset } from './tradeQuoteAsset';
 import type { TradeStatus } from './tradeStatus';
@@ -33,4 +34,6 @@ export interface Trade {
   entryConfidence: number;
   /** Why the trade was closed */
   closeReason?: TradeCloseReason;
+  buyOrderResponse?: BinanceOrderResponse;
+  sellOrderResponses?: BinanceOrderResponse[];
 }

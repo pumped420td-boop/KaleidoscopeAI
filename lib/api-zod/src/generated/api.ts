@@ -91,7 +91,47 @@ export const StartBotResponse = zod.object({
   "highestPrice": zod.number(),
   "trailingActive": zod.boolean(),
   "entryConfidence": zod.number().describe('Voting confidence score (0-1) at the time this trade was opened'),
-  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped']).nullish().describe('Why the trade was closed')
+  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped']).nullish().describe('Why the trade was closed'),
+  "buyOrderResponse": zod.object({
+  "symbol": zod.string().optional(),
+  "orderId": zod.number().optional(),
+  "clientOrderId": zod.string().optional(),
+  "transactTime": zod.number().optional(),
+  "price": zod.string().optional(),
+  "origQty": zod.string().optional(),
+  "executedQty": zod.string().optional(),
+  "cummulativeQuoteQty": zod.string().optional(),
+  "status": zod.string().optional(),
+  "timeInForce": zod.string().optional(),
+  "type": zod.string().optional(),
+  "side": zod.enum(['BUY', 'SELL']).optional(),
+  "fills": zod.array(zod.object({
+  "price": zod.string(),
+  "qty": zod.string(),
+  "commission": zod.string(),
+  "commissionAsset": zod.string()
+})).optional()
+}).optional(),
+  "sellOrderResponses": zod.array(zod.object({
+  "symbol": zod.string().optional(),
+  "orderId": zod.number().optional(),
+  "clientOrderId": zod.string().optional(),
+  "transactTime": zod.number().optional(),
+  "price": zod.string().optional(),
+  "origQty": zod.string().optional(),
+  "executedQty": zod.string().optional(),
+  "cummulativeQuoteQty": zod.string().optional(),
+  "status": zod.string().optional(),
+  "timeInForce": zod.string().optional(),
+  "type": zod.string().optional(),
+  "side": zod.enum(['BUY', 'SELL']).optional(),
+  "fills": zod.array(zod.object({
+  "price": zod.string(),
+  "qty": zod.string(),
+  "commission": zod.string(),
+  "commissionAsset": zod.string()
+})).optional()
+})).optional()
 })),
   "balance": zod.number(),
   "allocatedBalance": zod.number(),
@@ -124,7 +164,47 @@ export const StartBotResponse = zod.object({
   "highestPrice": zod.number(),
   "trailingActive": zod.boolean(),
   "entryConfidence": zod.number().describe('Voting confidence score (0-1) at the time this trade was opened'),
-  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped']).nullish().describe('Why the trade was closed')
+  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped']).nullish().describe('Why the trade was closed'),
+  "buyOrderResponse": zod.object({
+  "symbol": zod.string().optional(),
+  "orderId": zod.number().optional(),
+  "clientOrderId": zod.string().optional(),
+  "transactTime": zod.number().optional(),
+  "price": zod.string().optional(),
+  "origQty": zod.string().optional(),
+  "executedQty": zod.string().optional(),
+  "cummulativeQuoteQty": zod.string().optional(),
+  "status": zod.string().optional(),
+  "timeInForce": zod.string().optional(),
+  "type": zod.string().optional(),
+  "side": zod.enum(['BUY', 'SELL']).optional(),
+  "fills": zod.array(zod.object({
+  "price": zod.string(),
+  "qty": zod.string(),
+  "commission": zod.string(),
+  "commissionAsset": zod.string()
+})).optional()
+}).optional(),
+  "sellOrderResponses": zod.array(zod.object({
+  "symbol": zod.string().optional(),
+  "orderId": zod.number().optional(),
+  "clientOrderId": zod.string().optional(),
+  "transactTime": zod.number().optional(),
+  "price": zod.string().optional(),
+  "origQty": zod.string().optional(),
+  "executedQty": zod.string().optional(),
+  "cummulativeQuoteQty": zod.string().optional(),
+  "status": zod.string().optional(),
+  "timeInForce": zod.string().optional(),
+  "type": zod.string().optional(),
+  "side": zod.enum(['BUY', 'SELL']).optional(),
+  "fills": zod.array(zod.object({
+  "price": zod.string(),
+  "qty": zod.string(),
+  "commission": zod.string(),
+  "commissionAsset": zod.string()
+})).optional()
+})).optional()
 })),
   "lastScanAt": zod.string().nullish(),
   "scanIntervalSeconds": zod.number(),
@@ -160,7 +240,47 @@ export const StopBotResponse = zod.object({
   "highestPrice": zod.number(),
   "trailingActive": zod.boolean(),
   "entryConfidence": zod.number().describe('Voting confidence score (0-1) at the time this trade was opened'),
-  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped']).nullish().describe('Why the trade was closed')
+  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped']).nullish().describe('Why the trade was closed'),
+  "buyOrderResponse": zod.object({
+  "symbol": zod.string().optional(),
+  "orderId": zod.number().optional(),
+  "clientOrderId": zod.string().optional(),
+  "transactTime": zod.number().optional(),
+  "price": zod.string().optional(),
+  "origQty": zod.string().optional(),
+  "executedQty": zod.string().optional(),
+  "cummulativeQuoteQty": zod.string().optional(),
+  "status": zod.string().optional(),
+  "timeInForce": zod.string().optional(),
+  "type": zod.string().optional(),
+  "side": zod.enum(['BUY', 'SELL']).optional(),
+  "fills": zod.array(zod.object({
+  "price": zod.string(),
+  "qty": zod.string(),
+  "commission": zod.string(),
+  "commissionAsset": zod.string()
+})).optional()
+}).optional(),
+  "sellOrderResponses": zod.array(zod.object({
+  "symbol": zod.string().optional(),
+  "orderId": zod.number().optional(),
+  "clientOrderId": zod.string().optional(),
+  "transactTime": zod.number().optional(),
+  "price": zod.string().optional(),
+  "origQty": zod.string().optional(),
+  "executedQty": zod.string().optional(),
+  "cummulativeQuoteQty": zod.string().optional(),
+  "status": zod.string().optional(),
+  "timeInForce": zod.string().optional(),
+  "type": zod.string().optional(),
+  "side": zod.enum(['BUY', 'SELL']).optional(),
+  "fills": zod.array(zod.object({
+  "price": zod.string(),
+  "qty": zod.string(),
+  "commission": zod.string(),
+  "commissionAsset": zod.string()
+})).optional()
+})).optional()
 })),
   "balance": zod.number(),
   "allocatedBalance": zod.number(),
@@ -193,7 +313,47 @@ export const StopBotResponse = zod.object({
   "highestPrice": zod.number(),
   "trailingActive": zod.boolean(),
   "entryConfidence": zod.number().describe('Voting confidence score (0-1) at the time this trade was opened'),
-  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped']).nullish().describe('Why the trade was closed')
+  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped']).nullish().describe('Why the trade was closed'),
+  "buyOrderResponse": zod.object({
+  "symbol": zod.string().optional(),
+  "orderId": zod.number().optional(),
+  "clientOrderId": zod.string().optional(),
+  "transactTime": zod.number().optional(),
+  "price": zod.string().optional(),
+  "origQty": zod.string().optional(),
+  "executedQty": zod.string().optional(),
+  "cummulativeQuoteQty": zod.string().optional(),
+  "status": zod.string().optional(),
+  "timeInForce": zod.string().optional(),
+  "type": zod.string().optional(),
+  "side": zod.enum(['BUY', 'SELL']).optional(),
+  "fills": zod.array(zod.object({
+  "price": zod.string(),
+  "qty": zod.string(),
+  "commission": zod.string(),
+  "commissionAsset": zod.string()
+})).optional()
+}).optional(),
+  "sellOrderResponses": zod.array(zod.object({
+  "symbol": zod.string().optional(),
+  "orderId": zod.number().optional(),
+  "clientOrderId": zod.string().optional(),
+  "transactTime": zod.number().optional(),
+  "price": zod.string().optional(),
+  "origQty": zod.string().optional(),
+  "executedQty": zod.string().optional(),
+  "cummulativeQuoteQty": zod.string().optional(),
+  "status": zod.string().optional(),
+  "timeInForce": zod.string().optional(),
+  "type": zod.string().optional(),
+  "side": zod.enum(['BUY', 'SELL']).optional(),
+  "fills": zod.array(zod.object({
+  "price": zod.string(),
+  "qty": zod.string(),
+  "commission": zod.string(),
+  "commissionAsset": zod.string()
+})).optional()
+})).optional()
 })),
   "lastScanAt": zod.string().nullish(),
   "scanIntervalSeconds": zod.number(),
@@ -229,7 +389,47 @@ export const GetBotStatusResponse = zod.object({
   "highestPrice": zod.number(),
   "trailingActive": zod.boolean(),
   "entryConfidence": zod.number().describe('Voting confidence score (0-1) at the time this trade was opened'),
-  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped']).nullish().describe('Why the trade was closed')
+  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped']).nullish().describe('Why the trade was closed'),
+  "buyOrderResponse": zod.object({
+  "symbol": zod.string().optional(),
+  "orderId": zod.number().optional(),
+  "clientOrderId": zod.string().optional(),
+  "transactTime": zod.number().optional(),
+  "price": zod.string().optional(),
+  "origQty": zod.string().optional(),
+  "executedQty": zod.string().optional(),
+  "cummulativeQuoteQty": zod.string().optional(),
+  "status": zod.string().optional(),
+  "timeInForce": zod.string().optional(),
+  "type": zod.string().optional(),
+  "side": zod.enum(['BUY', 'SELL']).optional(),
+  "fills": zod.array(zod.object({
+  "price": zod.string(),
+  "qty": zod.string(),
+  "commission": zod.string(),
+  "commissionAsset": zod.string()
+})).optional()
+}).optional(),
+  "sellOrderResponses": zod.array(zod.object({
+  "symbol": zod.string().optional(),
+  "orderId": zod.number().optional(),
+  "clientOrderId": zod.string().optional(),
+  "transactTime": zod.number().optional(),
+  "price": zod.string().optional(),
+  "origQty": zod.string().optional(),
+  "executedQty": zod.string().optional(),
+  "cummulativeQuoteQty": zod.string().optional(),
+  "status": zod.string().optional(),
+  "timeInForce": zod.string().optional(),
+  "type": zod.string().optional(),
+  "side": zod.enum(['BUY', 'SELL']).optional(),
+  "fills": zod.array(zod.object({
+  "price": zod.string(),
+  "qty": zod.string(),
+  "commission": zod.string(),
+  "commissionAsset": zod.string()
+})).optional()
+})).optional()
 })),
   "balance": zod.number(),
   "allocatedBalance": zod.number(),
@@ -262,7 +462,47 @@ export const GetBotStatusResponse = zod.object({
   "highestPrice": zod.number(),
   "trailingActive": zod.boolean(),
   "entryConfidence": zod.number().describe('Voting confidence score (0-1) at the time this trade was opened'),
-  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped']).nullish().describe('Why the trade was closed')
+  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped']).nullish().describe('Why the trade was closed'),
+  "buyOrderResponse": zod.object({
+  "symbol": zod.string().optional(),
+  "orderId": zod.number().optional(),
+  "clientOrderId": zod.string().optional(),
+  "transactTime": zod.number().optional(),
+  "price": zod.string().optional(),
+  "origQty": zod.string().optional(),
+  "executedQty": zod.string().optional(),
+  "cummulativeQuoteQty": zod.string().optional(),
+  "status": zod.string().optional(),
+  "timeInForce": zod.string().optional(),
+  "type": zod.string().optional(),
+  "side": zod.enum(['BUY', 'SELL']).optional(),
+  "fills": zod.array(zod.object({
+  "price": zod.string(),
+  "qty": zod.string(),
+  "commission": zod.string(),
+  "commissionAsset": zod.string()
+})).optional()
+}).optional(),
+  "sellOrderResponses": zod.array(zod.object({
+  "symbol": zod.string().optional(),
+  "orderId": zod.number().optional(),
+  "clientOrderId": zod.string().optional(),
+  "transactTime": zod.number().optional(),
+  "price": zod.string().optional(),
+  "origQty": zod.string().optional(),
+  "executedQty": zod.string().optional(),
+  "cummulativeQuoteQty": zod.string().optional(),
+  "status": zod.string().optional(),
+  "timeInForce": zod.string().optional(),
+  "type": zod.string().optional(),
+  "side": zod.enum(['BUY', 'SELL']).optional(),
+  "fills": zod.array(zod.object({
+  "price": zod.string(),
+  "qty": zod.string(),
+  "commission": zod.string(),
+  "commissionAsset": zod.string()
+})).optional()
+})).optional()
 })),
   "lastScanAt": zod.string().nullish(),
   "scanIntervalSeconds": zod.number(),
@@ -298,7 +538,47 @@ export const CloseTradeResponse = zod.object({
   "highestPrice": zod.number(),
   "trailingActive": zod.boolean(),
   "entryConfidence": zod.number().describe('Voting confidence score (0-1) at the time this trade was opened'),
-  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped']).nullish().describe('Why the trade was closed')
+  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped']).nullish().describe('Why the trade was closed'),
+  "buyOrderResponse": zod.object({
+  "symbol": zod.string().optional(),
+  "orderId": zod.number().optional(),
+  "clientOrderId": zod.string().optional(),
+  "transactTime": zod.number().optional(),
+  "price": zod.string().optional(),
+  "origQty": zod.string().optional(),
+  "executedQty": zod.string().optional(),
+  "cummulativeQuoteQty": zod.string().optional(),
+  "status": zod.string().optional(),
+  "timeInForce": zod.string().optional(),
+  "type": zod.string().optional(),
+  "side": zod.enum(['BUY', 'SELL']).optional(),
+  "fills": zod.array(zod.object({
+  "price": zod.string(),
+  "qty": zod.string(),
+  "commission": zod.string(),
+  "commissionAsset": zod.string()
+})).optional()
+}).optional(),
+  "sellOrderResponses": zod.array(zod.object({
+  "symbol": zod.string().optional(),
+  "orderId": zod.number().optional(),
+  "clientOrderId": zod.string().optional(),
+  "transactTime": zod.number().optional(),
+  "price": zod.string().optional(),
+  "origQty": zod.string().optional(),
+  "executedQty": zod.string().optional(),
+  "cummulativeQuoteQty": zod.string().optional(),
+  "status": zod.string().optional(),
+  "timeInForce": zod.string().optional(),
+  "type": zod.string().optional(),
+  "side": zod.enum(['BUY', 'SELL']).optional(),
+  "fills": zod.array(zod.object({
+  "price": zod.string(),
+  "qty": zod.string(),
+  "commission": zod.string(),
+  "commissionAsset": zod.string()
+})).optional()
+})).optional()
 })
 
 
@@ -337,7 +617,47 @@ export const GetTradesResponse = zod.object({
   "highestPrice": zod.number(),
   "trailingActive": zod.boolean(),
   "entryConfidence": zod.number().describe('Voting confidence score (0-1) at the time this trade was opened'),
-  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped']).nullish().describe('Why the trade was closed')
+  "closeReason": zod.enum(['profit', 'stop', 'sell_signal', 'manual', 'swapped']).nullish().describe('Why the trade was closed'),
+  "buyOrderResponse": zod.object({
+  "symbol": zod.string().optional(),
+  "orderId": zod.number().optional(),
+  "clientOrderId": zod.string().optional(),
+  "transactTime": zod.number().optional(),
+  "price": zod.string().optional(),
+  "origQty": zod.string().optional(),
+  "executedQty": zod.string().optional(),
+  "cummulativeQuoteQty": zod.string().optional(),
+  "status": zod.string().optional(),
+  "timeInForce": zod.string().optional(),
+  "type": zod.string().optional(),
+  "side": zod.enum(['BUY', 'SELL']).optional(),
+  "fills": zod.array(zod.object({
+  "price": zod.string(),
+  "qty": zod.string(),
+  "commission": zod.string(),
+  "commissionAsset": zod.string()
+})).optional()
+}).optional(),
+  "sellOrderResponses": zod.array(zod.object({
+  "symbol": zod.string().optional(),
+  "orderId": zod.number().optional(),
+  "clientOrderId": zod.string().optional(),
+  "transactTime": zod.number().optional(),
+  "price": zod.string().optional(),
+  "origQty": zod.string().optional(),
+  "executedQty": zod.string().optional(),
+  "cummulativeQuoteQty": zod.string().optional(),
+  "status": zod.string().optional(),
+  "timeInForce": zod.string().optional(),
+  "type": zod.string().optional(),
+  "side": zod.enum(['BUY', 'SELL']).optional(),
+  "fills": zod.array(zod.object({
+  "price": zod.string(),
+  "qty": zod.string(),
+  "commission": zod.string(),
+  "commissionAsset": zod.string()
+})).optional()
+})).optional()
 })),
   "total": zod.number(),
   "openCount": zod.number(),
@@ -443,6 +763,21 @@ export const GetPortfolioResponse = zod.object({
   "ts": zod.number(),
   "balance": zod.number(),
   "pnl": zod.number()
+})),
+  "liveAssetBalances": zod.record(zod.string(), zod.object({
+  "free": zod.number(),
+  "locked": zod.number(),
+  "total": zod.number()
+})),
+  "liveBalancesSyncedAt": zod.string().nullable(),
+  "liveBalanceSyncError": zod.string().nullable(),
+  "commissionTotalsByAsset": zod.record(zod.string(), zod.number()),
+  "reconciliationIssues": zod.array(zod.object({
+  "symbol": zod.string(),
+  "pair": zod.string(),
+  "side": zod.enum(['BUY', 'SELL']),
+  "createdAt": zod.string(),
+  "reason": zod.string()
 }))
 })
 

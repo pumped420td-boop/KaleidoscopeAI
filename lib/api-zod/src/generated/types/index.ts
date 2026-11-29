@@ -6,7 +6,11 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './accountAssetBalance';
 export * from './balanceSnapshot';
+export * from './binanceOrderFill';
+export * from './binanceOrderResponse';
+export * from './binanceOrderResponseSide';
 export * from './botStatus';
 export * from './botStatusMode';
 export * from './closeTrade404';
@@ -19,6 +23,10 @@ export * from './marketTicker';
 export * from './marketTickerCategory';
 export * from './marketTickerQuoteAsset';
 export * from './portfolio';
+export * from './portfolioCommissionTotalsByAsset';
+export * from './portfolioLiveAssetBalances';
+export * from './reconciliationIssueSummary';
+export * from './reconciliationIssueSummarySide';
 export * from './settings';
 export * from './settingsInput';
 export * from './settingsInputMode';

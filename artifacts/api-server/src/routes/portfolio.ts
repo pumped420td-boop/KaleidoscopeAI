@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { store } from "../lib/store.js";
-import { fetchBalance, hasBinanceCredentials } from "../lib/binance.js";
+import { fetchAccountBalances, hasBinanceCredentials } from "../lib/binance.js";
 import { logger } from "../lib/logger.js";
 
 const router = Router();
@@ -9,7 +9,7 @@ let lastBalanceRefreshAt = 0;
 let balanceRefreshInFlight: Promise<void> | null = null;
 
 async function refreshLiveBalancesIfNeeded(): Promise<void> {
-  if (store.settings.mode !== "live" || !hasBinanceCredentials()) return;
+  if (store.settings.mode !== "live") return;
   if (balanceRefreshInFlight) {
     await balanceRefreshInFlight;
     return;
@@ -18,12 +18,14 @@ async function refreshLiveBalancesIfNeeded(): Promise<void> {
 
   const refresh = (async () => {
     try {
-      const balances = await fetchBalance();
-      const usd = Number.parseFloat(balances.USD ?? "0");
-      const usdt = Number.parseFloat(balances.USDT ?? "0");
-      store.liveBalance = Number.isFinite(usd) ? usd : 0;
-      store.liveUsdtBalance = Number.isFinite(usdt) ? usdt : 0;
+      if (!hasBinanceCredentials()) {
+        store.liveBalanceSyncError = "Binance.US API credentials are not configured";
+        return;
+      }
+      const balances = await fetchAccountBalances();
+      store.updateLiveAccountBalances(balances);
     } catch (err) {
+      store.liveBalanceSyncError = "Binance.US balance refresh failed; check API server logs";
       logger.warn({ err }, "Live Binance.US balance refresh failed");
     } finally {
       lastBalanceRefreshAt = Date.now();
@@ -72,6 +74,17 @@ router.get("/portfolio", async (_req, res) => {
     usdtTotalPnl: usdtRealizedPnl + usdtUnrealizedPnl,
     usdtTradeCount: store.getTradeCount("USDT"),
     usdtBalanceHistory: store.usdtBalanceHistory,
+    liveAssetBalances: store.liveAssetBalances,
+    liveBalancesSyncedAt: store.liveBalancesSyncedAt,
+    liveBalanceSyncError: store.liveBalanceSyncError,
+    commissionTotalsByAsset: store.commissionTotalsByAsset,
+    reconciliationIssues: Object.values(store.reconciliationIssues).map((issue) => ({
+      symbol: issue.symbol,
+      pair: issue.pair,
+      side: issue.side,
+      createdAt: issue.createdAt,
+      reason: issue.reason,
+    })),
   });
 });
 

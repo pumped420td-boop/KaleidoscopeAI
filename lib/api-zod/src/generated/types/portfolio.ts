@@ -6,6 +6,9 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { BalanceSnapshot } from './balanceSnapshot';
+import type { PortfolioCommissionTotalsByAsset } from './portfolioCommissionTotalsByAsset';
+import type { PortfolioLiveAssetBalances } from './portfolioLiveAssetBalances';
+import type { ReconciliationIssueSummary } from './reconciliationIssueSummary';
 
 export interface Portfolio {
   totalBalance: number;
@@ -31,4 +34,9 @@ export interface Portfolio {
   usdtTotalPnl: number;
   usdtTradeCount: number;
   usdtBalanceHistory: BalanceSnapshot[];
+  liveAssetBalances: PortfolioLiveAssetBalances;
+  liveBalancesSyncedAt: string | null;
+  liveBalanceSyncError: string | null;
+  commissionTotalsByAsset: PortfolioCommissionTotalsByAsset;
+  reconciliationIssues: ReconciliationIssueSummary[];
 }

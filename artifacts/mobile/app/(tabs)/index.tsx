@@ -83,7 +83,7 @@ export default function DashboardScreen() {
       retry: 1,
     },
   });
-  const { data: settings } = useGetSettings({});
+  const { data: settings, isLoading: settingsLoading } = useGetSettings({});
   const [refreshing, setRefreshing] = React.useState(false);
 
   const handleRefresh = async () => {
@@ -109,6 +109,9 @@ export default function DashboardScreen() {
   const dailyPnlPositive = dailyPnl >= 0;
   const activeTrades = botStatus?.activeTrades ?? [];
   const isPaper = settings?.mode === "paper";
+  const isLive = settings?.mode === "live";
+  const isModeKnown = isPaper || isLive;
+  const modeColor = isPaper ? colors.warning : isLive ? colors.success : colors.mutedForeground;
 
   // Show a banner when prices are stale: either the backend says priceFeedFresh
   // is false, or the last scan was more than 45 seconds ago.
@@ -119,6 +122,16 @@ export default function DashboardScreen() {
     (botStatus as any)?.priceFeedFresh === false ||
     (lastScanAgeMs !== null && lastScanAgeMs > 45_000);
   const balanceHistory: BalancePoint[] = (portfolio as any)?.balanceHistory ?? [];
+  const liveAssetBalances = Object.entries(portfolio?.liveAssetBalances ?? {})
+    .filter(([, balance]) => balance.total > 0 || balance.free > 0 || balance.locked > 0)
+    .sort(([assetA], [assetB]) => {
+      const priority = (asset: string) => asset === "USD" ? 0 : asset === "USDT" ? 1 : 2;
+      return priority(assetA) - priority(assetB) || assetA.localeCompare(assetB);
+    });
+  const commissionTotals = Object.entries(portfolio?.commissionTotalsByAsset ?? {})
+    .filter(([, amount]) => amount > 0)
+    .sort(([assetA], [assetB]) => assetA.localeCompare(assetB));
+  const reconciliationIssues = portfolio?.reconciliationIssues ?? [];
   const chartUp = balanceHistory.length > 1
     ? balanceHistory[balanceHistory.length - 1].balance >= balanceHistory[0].balance
     : pnlPositive;
@@ -139,6 +152,14 @@ export default function DashboardScreen() {
           </Text>
         </View>
       )}
+      {!isModeKnown && !settingsLoading && (
+        <View style={[styles.staleBanner, { backgroundColor: `${colors.warning}22`, borderColor: `${colors.warning}44` }]}>
+          <Feather name="alert-triangle" size={13} color={colors.warning} />
+          <Text style={[styles.staleBannerText, { color: colors.warning }]}>
+            Account mode unavailable — balances are not displayed
+          </Text>
+        </View>
+      )}
 
       {/* Header */}
       <View style={styles.header}>
@@ -146,10 +167,10 @@ export default function DashboardScreen() {
           <Text style={[styles.greeting, { color: colors.mutedForeground }]}>KaleidoscopeAi</Text>
           <Text style={[styles.title, { color: colors.foreground }]}>Dashboard</Text>
         </View>
-        <View style={[styles.modePill, { backgroundColor: isPaper ? `${colors.warning}22` : `${colors.success}22` }]}>
-          <View style={[styles.modeDot, { backgroundColor: isPaper ? colors.warning : colors.success }]} />
-          <Text style={[styles.modeLabel, { color: isPaper ? colors.warning : colors.success }]}>
-            {isPaper ? "PAPER" : "LIVE"}
+        <View style={[styles.modePill, { backgroundColor: `${modeColor}22` }]}>
+          <View style={[styles.modeDot, { backgroundColor: modeColor }]} />
+          <Text style={[styles.modeLabel, { color: modeColor }]}>
+            {isPaper ? "PAPER" : isLive ? "LIVE" : settingsLoading ? "CONNECTING" : "UNAVAILABLE"}
           </Text>
         </View>
       </View>
@@ -157,13 +178,15 @@ export default function DashboardScreen() {
       {/* Portfolio Card */}
       <View style={[styles.portfolioCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <Text style={[styles.balanceLabel, { color: colors.mutedForeground }]}>
-          {isPaper ? "Paper Balance" : "USD Balance"}
+          {isPaper ? "Paper Balance" : isLive ? "USD Available Balance" : "Account mode unavailable"}
         </Text>
         {portfolioLoading ? (
           <ActivityIndicator color={colors.primary} style={{ marginVertical: 10 }} />
         ) : (
           <Text style={[styles.balanceAmount, { color: colors.foreground }]}>
-            ${(portfolio?.totalBalance ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            {isModeKnown
+              ? `$${(portfolio?.totalBalance ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+              : "—"}
           </Text>
         )}
 
@@ -235,17 +258,25 @@ export default function DashboardScreen() {
       <View style={[styles.usdtCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={styles.usdtHeader}>
           <View>
-            <Text style={[styles.usdtTitle, { color: colors.foreground }]}>USDT Paper Portfolio</Text>
-            <Text style={[styles.usdtSubtitle, { color: colors.mutedForeground }]}>Separate from USD trading</Text>
+            <Text style={[styles.usdtTitle, { color: colors.foreground }]}>
+              {isPaper ? "USDT Paper Portfolio" : isLive ? "USDT Balance" : "USDT Portfolio"}
+            </Text>
+            <Text style={[styles.usdtSubtitle, { color: colors.mutedForeground }]}>
+              {isPaper ? "Separate from USD trading" : isLive ? "Binance.US available balance" : "Account mode unavailable"}
+            </Text>
           </View>
-          <Text style={[styles.usdtStarting, { color: colors.mutedForeground }]}>
-            Starting ${(portfolio?.usdtStartingBalance ?? 100).toFixed(2)}
-          </Text>
+          {isPaper && (
+            <Text style={[styles.usdtStarting, { color: colors.mutedForeground }]}>
+              Starting ${(portfolio?.usdtStartingBalance ?? 100).toFixed(2)}
+            </Text>
+          )}
         </View>
 
         <Text style={[styles.usdtBalanceLabel, { color: colors.mutedForeground }]}>Current USDT balance</Text>
         <Text style={[styles.usdtBalanceAmount, { color: colors.foreground }]}>
-          ${(portfolio?.usdtCurrentBalance ?? 100).toFixed(2)}
+          {isModeKnown
+            ? `$${(portfolio?.usdtCurrentBalance ?? (isPaper ? 100 : 0)).toFixed(2)}`
+            : "—"}
         </Text>
 
         {(portfolio?.usdtBalanceHistory?.length ?? 0) >= 2 ? (
@@ -282,7 +313,7 @@ export default function DashboardScreen() {
           </View>
           <View style={styles.usdtStat}>
             <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>Available</Text>
-            <Text style={[styles.statValue, { color: colors.foreground }]}>${(portfolio?.usdtAvailableBalance ?? 100).toFixed(2)}</Text>
+            <Text style={[styles.statValue, { color: colors.foreground }]}>${(portfolio?.usdtAvailableBalance ?? (isPaper ? 100 : 0)).toFixed(2)}</Text>
           </View>
           <View style={styles.usdtStat}>
             <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>Realized P&L</Text>
@@ -308,6 +339,92 @@ export default function DashboardScreen() {
           </View>
         </View>
       </View>
+
+      {!isPaper && (
+        <>
+          <View style={[styles.accountCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={styles.accountHeader}>
+              <View>
+                <Text style={[styles.accountTitle, { color: colors.foreground }]}>Binance.US account</Text>
+                <Text style={[styles.accountSubtitle, { color: colors.mutedForeground }]}>
+                  {portfolio?.liveBalancesSyncedAt
+                    ? `Synced ${new Date(portfolio.liveBalancesSyncedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+                    : "Waiting for first balance sync"}
+                </Text>
+              </View>
+              <Feather name="refresh-cw" size={16} color={colors.primary} />
+            </View>
+
+            {portfolio?.liveBalanceSyncError ? (
+              <View style={[styles.accountWarning, { backgroundColor: `${colors.warning}18` }]}>
+                <Feather name="alert-triangle" size={15} color={colors.warning} />
+                <Text style={[styles.accountWarningText, { color: colors.warning }]}>
+                  {portfolio.liveBalanceSyncError}
+                </Text>
+              </View>
+            ) : null}
+
+            {liveAssetBalances.length > 0 ? liveAssetBalances.map(([asset, balance]) => (
+              <View key={asset} style={[styles.assetRow, { borderTopColor: colors.border }]}>
+                <View style={styles.assetHeading}>
+                  <Text style={[styles.assetName, { color: colors.foreground }]}>{asset}</Text>
+                  <Text style={[styles.assetTotal, { color: colors.foreground }]}>
+                    Total {balance.total.toLocaleString("en-US", { maximumFractionDigits: 8 })}
+                  </Text>
+                </View>
+                <View style={styles.assetAmounts}>
+                  <Text style={[styles.assetAmount, { color: colors.mutedForeground }]}>
+                    Free {balance.free.toLocaleString("en-US", { maximumFractionDigits: 8 })}
+                  </Text>
+                  <Text style={[styles.assetAmount, { color: colors.mutedForeground }]}>
+                    Locked {balance.locked.toLocaleString("en-US", { maximumFractionDigits: 8 })}
+                  </Text>
+                </View>
+              </View>
+            )) : (
+              <Text style={[styles.accountEmpty, { color: colors.mutedForeground }]}>
+                {portfolio?.liveBalanceSyncError ? "Account balances are unavailable." : "No nonzero assets returned."}
+              </Text>
+            )}
+
+            <View style={[styles.commissionSection, { borderTopColor: colors.border }]}>
+              <Text style={[styles.accountSectionTitle, { color: colors.foreground }]}>Recorded commissions</Text>
+              {commissionTotals.length > 0 ? (
+                commissionTotals.map(([asset, amount]) => (
+                  <View key={asset} style={styles.commissionRow}>
+                    <Text style={[styles.commissionAsset, { color: colors.mutedForeground }]}>{asset}</Text>
+                    <Text style={[styles.commissionAmount, { color: colors.foreground }]}>
+                      {amount.toLocaleString("en-US", { maximumFractionDigits: 8 })}
+                    </Text>
+                  </View>
+                ))
+              ) : (
+                <Text style={[styles.accountEmpty, { color: colors.mutedForeground }]}>No live fills recorded yet.</Text>
+              )}
+            </View>
+          </View>
+
+          {reconciliationIssues.length > 0 && (
+            <View style={[styles.reconciliationCard, { backgroundColor: `${colors.destructive}12`, borderColor: `${colors.destructive}55` }]}>
+              <View style={styles.accountHeader}>
+                <Text style={[styles.accountTitle, { color: colors.destructive }]}>Trading paused for reconciliation</Text>
+                <Feather name="alert-octagon" size={17} color={colors.destructive} />
+              </View>
+              {reconciliationIssues.map((issue) => (
+                <View key={`${issue.symbol}-${issue.createdAt}`} style={styles.issueRow}>
+                  <Text style={[styles.issueTitle, { color: colors.foreground }]}>
+                    {issue.symbol} · {issue.side} · {issue.pair}
+                  </Text>
+                  <Text style={[styles.issueReason, { color: colors.mutedForeground }]}>{issue.reason}</Text>
+                  <Text style={[styles.issueTime, { color: colors.mutedForeground }]}>
+                    {new Date(issue.createdAt).toLocaleString()}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
+        </>
+      )}
 
       {/* Bot Toggle */}
       <TouchableOpacity
@@ -414,6 +531,29 @@ const styles = StyleSheet.create({
   usdtBalanceAmount: { fontSize: 30, fontFamily: "Inter_700Bold", letterSpacing: -0.5, marginBottom: 4 },
   usdtStatsGrid: { flexDirection: "row", flexWrap: "wrap", marginHorizontal: -4, marginTop: 4 },
   usdtStat: { width: "33.333%", paddingHorizontal: 4, marginTop: 12 },
+  accountCard: { borderRadius: 20, borderWidth: 1, padding: 20, marginBottom: 16 },
+  accountHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
+  accountTitle: { fontSize: 17, fontFamily: "Inter_600SemiBold" },
+  accountSubtitle: { fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 3 },
+  accountWarning: { flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 10, padding: 10, marginBottom: 8 },
+  accountWarningText: { flex: 1, fontSize: 12, fontFamily: "Inter_500Medium", lineHeight: 17 },
+  accountEmpty: { fontSize: 12, fontFamily: "Inter_400Regular", paddingVertical: 8 },
+  assetRow: { borderTopWidth: 1, paddingVertical: 11 },
+  assetHeading: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  assetName: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  assetTotal: { fontSize: 12, fontFamily: "Inter_500Medium" },
+  assetAmounts: { flexDirection: "row", justifyContent: "space-between", marginTop: 5 },
+  assetAmount: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  commissionSection: { borderTopWidth: 1, marginTop: 4, paddingTop: 14 },
+  accountSectionTitle: { fontSize: 13, fontFamily: "Inter_600SemiBold", marginBottom: 6 },
+  commissionRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 4 },
+  commissionAsset: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  commissionAmount: { fontSize: 12, fontFamily: "Inter_500Medium" },
+  reconciliationCard: { borderRadius: 16, borderWidth: 1, padding: 16, marginBottom: 16 },
+  issueRow: { borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.08)", paddingTop: 10, marginTop: 10 },
+  issueTitle: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  issueReason: { fontSize: 12, fontFamily: "Inter_400Regular", lineHeight: 17, marginTop: 4 },
+  issueTime: { fontSize: 10, fontFamily: "Inter_400Regular", marginTop: 5 },
   botButton: { borderRadius: 16, borderWidth: 1, padding: 16, marginBottom: 20 },
   botButtonInner: { flexDirection: "row", alignItems: "center", gap: 14 },
   botButtonText: { flex: 1 },

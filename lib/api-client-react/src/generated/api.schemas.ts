@@ -91,6 +91,39 @@ export const TradeCloseReason = {
   swapped: 'swapped',
 } as const;
 
+export type BinanceOrderResponseSide = typeof BinanceOrderResponseSide[keyof typeof BinanceOrderResponseSide];
+
+
+export const BinanceOrderResponseSide = {
+  BUY: 'BUY',
+  SELL: 'SELL',
+} as const;
+
+export interface BinanceOrderFill {
+  price: string;
+  qty: string;
+  commission: string;
+  commissionAsset: string;
+  [key: string]: unknown;
+ }
+
+export interface BinanceOrderResponse {
+  symbol?: string;
+  orderId?: number;
+  clientOrderId?: string;
+  transactTime?: number;
+  price?: string;
+  origQty?: string;
+  executedQty?: string;
+  cummulativeQuoteQty?: string;
+  status?: string;
+  timeInForce?: string;
+  type?: string;
+  side?: BinanceOrderResponseSide;
+  fills?: BinanceOrderFill[];
+  [key: string]: unknown;
+ }
+
 export interface Trade {
   id: string;
   symbol: string;
@@ -115,6 +148,8 @@ export interface Trade {
   entryConfidence: number;
   /** Why the trade was closed */
   closeReason?: TradeCloseReason;
+  buyOrderResponse?: BinanceOrderResponse;
+  sellOrderResponses?: BinanceOrderResponse[];
 }
 
 export interface TradeList {
@@ -269,6 +304,32 @@ export interface BalanceSnapshot {
   pnl: number;
 }
 
+export interface AccountAssetBalance {
+  free: number;
+  locked: number;
+  total: number;
+}
+
+export type ReconciliationIssueSummarySide = typeof ReconciliationIssueSummarySide[keyof typeof ReconciliationIssueSummarySide];
+
+
+export const ReconciliationIssueSummarySide = {
+  BUY: 'BUY',
+  SELL: 'SELL',
+} as const;
+
+export interface ReconciliationIssueSummary {
+  symbol: string;
+  pair: string;
+  side: ReconciliationIssueSummarySide;
+  createdAt: string;
+  reason: string;
+}
+
+export type PortfolioLiveAssetBalances = {[key: string]: AccountAssetBalance};
+
+export type PortfolioCommissionTotalsByAsset = {[key: string]: number};
+
 export interface Portfolio {
   totalBalance: number;
   availableBalance: number;
@@ -293,6 +354,11 @@ export interface Portfolio {
   usdtTotalPnl: number;
   usdtTradeCount: number;
   usdtBalanceHistory: BalanceSnapshot[];
+  liveAssetBalances: PortfolioLiveAssetBalances;
+  liveBalancesSyncedAt: string | null;
+  liveBalanceSyncError: string | null;
+  commissionTotalsByAsset: PortfolioCommissionTotalsByAsset;
+  reconciliationIssues: ReconciliationIssueSummary[];
 }
 
 export type CloseTrade404 = {

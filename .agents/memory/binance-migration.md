@@ -14,19 +14,13 @@ description: Exchange replaced from Kraken to Binance.US; key differences in API
 - Account balance: `GET /api/v3/account` → `{ balances: [{ asset, free, locked }] }`. USD key is `"USD"`.
 - Market buy uses `quoteOrderQty` (spend X dollars). Market sell uses `quantity` (sell X units).
 
-## Live trade sizing
+## Live order ledger
 
-For live buys, store Binance's returned `executedQty` as the trade quantity rather than retaining the estimated amount. For live sells, submit 99.5% of that filled quantity, floored to the applicable exchange step size.
+For every live order, use Binance's complete response and fill list as the authority. Require commission and commissionAsset for every fill. Reduce acquired base quantity only by commissions paid in the base asset; account separately for quote-asset and third-asset commissions. Reconcile free-plus-locked account balances after execution. Do not estimate actual fees or apply a percentage sell buffer when fill data exists. If fill commission data is missing or balances do not reconcile, persist a reconciliation issue and halt trading for that symbol.
 
-**Why:** Trading fees can reduce the available base-asset balance below the gross executed buy quantity.
+**Why:** Binance.US can charge a fee in the base asset, quote asset, or a third asset, so applying a fixed fee or sell buffer can corrupt local holdings.
 
-**How to apply:** Keep sell submissions at or below the reported buy fill. Treat this as execution sizing; do not alter voting, trailing-stop, or scan behavior unless explicitly requested.
-
-Before each live buy, check the Binance account's total free-plus-locked balance for the base asset and value it at the current pair price. Skip the buy above $1.00, and fail closed if the check cannot complete.
-
-**Why:** The local trade state can lag the exchange and permit duplicate entries.
-
-**How to apply:** Keep this check in the live order path before `placeMarketBuy`; log the skipped symbol and estimated holding value.
+**How to apply:** Request FULL order responses, preserve them with the trade/issue record, and use actual balance snapshots for post-order reconciliation. Sell quantity is floored only to the pair's exchange step size.
 
 ## Credentials
 
